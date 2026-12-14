@@ -54,16 +54,23 @@ jobs:
           for IMAGE_NAME in ${IMAGE_NAMES}; do
             echo "--- ${IMAGE_NAME} ---"
             for ARCH in amd64 arm64; do
+              SBOM="/tmp/sbom/${IMAGE_NAME}-${VERSION}-${ARCH}.cdx.json"
               gh release download "v${VERSION}" \
                 --repo "${{ github.repository }}" \
                 --pattern "${IMAGE_NAME}-${VERSION}-${ARCH}.cdx.json" \
                 --dir /tmp/sbom/
+              SN=$(jq -r '.serialNumber | ltrimstr("urn:uuid:")' "${SBOM}")
+              VER=$(jq -r '.version' "${SBOM}")
               trivy sbom \
                 --format cyclonedx \
                 --scanners vuln \
                 --quiet \
-                "/tmp/sbom/${IMAGE_NAME}-${VERSION}-${ARCH}.cdx.json" \
-                | jq 'del(.components, .dependencies, .["$schema"])' \
+                "${SBOM}" \
+                | jq --arg sn "${SN}" --arg ver "${VER}" '
+                    del(.components, .dependencies, .["$schema"])
+                    | .vulnerabilities[].affects[].ref |=
+                        "urn:cdx:\($sn)/\($ver)#" + .
+                  ' \
                 > "/tmp/${IMAGE_NAME}-${VERSION}-${ARCH}.vex.cdx.json"
             done
           done
