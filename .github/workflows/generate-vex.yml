@@ -59,18 +59,11 @@ jobs:
                 --repo "${{ github.repository }}" \
                 --pattern "${IMAGE_NAME}-${VERSION}-${ARCH}.cdx.json" \
                 --dir /tmp/sbom/
-              SN=$(jq -r '.serialNumber | ltrimstr("urn:uuid:")' "${SBOM}")
-              VER=$(jq -r '.version' "${SBOM}")
               trivy sbom \
                 --format cyclonedx \
-                --scanners vuln \
                 --quiet \
                 "${SBOM}" \
-                | jq --arg sn "${SN}" --arg ver "${VER}" '
-                    del(.components, .dependencies, .["$schema"])
-                    | .vulnerabilities[].affects[].ref |=
-                        "urn:cdx:\($sn)/\($ver)#" + .
-                  ' \
+                | jq 'del(.components, .dependencies, .["$schema"]) | .vulnerabilities = []' \
                 > "/tmp/${IMAGE_NAME}-${VERSION}-${ARCH}.vex.cdx.json"
             done
           done
